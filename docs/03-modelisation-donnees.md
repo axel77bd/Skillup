@@ -1,6 +1,6 @@
 # SkillUp — Modélisation des données
 
-> Dictionnaire de données · Dépendances fonctionnelles · MCD
+> Dictionnaire de données · Dépendances fonctionnelles · MCD · MLD
 > Établis à partir du **diagramme de classes UML du groupe**, après réduction du périmètre.
 
 ---
@@ -266,7 +266,65 @@ flowchart TB
 
 ---
 
-## 4. Règles de gestion liées au modèle
+## 4. MLD (Modèle Logique de Données)
+
+### 4.1 Règles de passage MCD → MLD appliquées
+
+| Règle | Application dans SkillUp |
+|---|---|
+| **1. Chaque entité devient une table**, son identifiant devient la clé primaire | UTILISATEUR, CATEGORIE, FORMATION, SESSION, INSCRIPTION |
+| **2. Association (1,1) — (0,n)** : la clé de l'entité côté (0,n) migre comme **clé étrangère** dans la table côté (1,1) | REGROUPER → `id_categorie` dans FORMATION ; PLANIFIER → `id_formation` dans SESSION ; ANIMER → `id_formateur` dans SESSION ; EFFECTUER → `id_apprenant` dans INSCRIPTION ; COMPTER → `id_session` dans INSCRIPTION |
+| **3. Spécialisation** : chaque sous-type devient une table dont la clé primaire est **aussi** une clé étrangère vers le sur-type | FORMATEUR(`id_utilisateur`) et APPRENANT(`id_utilisateur`) → UTILISATEUR |
+
+### 4.2 Schéma relationnel
+
+Notation : <u>clé primaire</u> soulignée, **#** = clé étrangère.
+
+- **UTILISATEUR** (<u>id_utilisateur</u>, nom_utilisateur, prenom_utilisateur, email_utilisateur, mot_de_passe, role_utilisateur)
+- **FORMATEUR** (<u>#id_utilisateur</u>, specialite)
+- **APPRENANT** (<u>#id_utilisateur</u>, type_apprenant, entreprise)
+- **CATEGORIE** (<u>id_categorie</u>, libelle_categorie)
+- **FORMATION** (<u>id_formation</u>, titre_formation, description_formation, duree_formation, #id_categorie)
+- **SESSION** (<u>id_session</u>, date_debut_session, date_fin_session, nb_places, statut_session, #id_formation, #id_formateur)
+- **INSCRIPTION** (<u>id_inscription</u>, date_inscription, statut_inscription, present, note, validee, #id_apprenant, #id_session)
+
+### 4.3 Clés étrangères
+
+| Table | Clé étrangère | Référence | En cas de suppression du parent |
+|---|---|---|---|
+| FORMATEUR | id_utilisateur | UTILISATEUR(id_utilisateur) | CASCADE : le compte supprimé emporte le profil formateur |
+| APPRENANT | id_utilisateur | UTILISATEUR(id_utilisateur) | CASCADE |
+| FORMATION | id_categorie | CATEGORIE(id_categorie) | RESTRICT : on ne supprime pas une catégorie utilisée |
+| SESSION | id_formation | FORMATION(id_formation) | RESTRICT : RG10 |
+| SESSION | id_formateur | FORMATEUR(id_utilisateur) | RESTRICT : on ne supprime pas un formateur qui a des sessions |
+| INSCRIPTION | id_apprenant | APPRENANT(id_utilisateur) | RESTRICT : on garde le parcours |
+| INSCRIPTION | id_session | SESSION(id_session) | CASCADE : une session supprimée emporte ses inscriptions |
+
+### 4.4 Contraintes d'intégrité
+
+| Contrainte | Table | Règle |
+|---|---|---|
+| `UNIQUE (email_utilisateur)` | UTILISATEUR | — |
+| `CHECK (role_utilisateur IN ('admin','formateur','apprenant'))` | UTILISATEUR | RG11 |
+| `CHECK (type_apprenant IN ('particulier','salarie'))` | APPRENANT | — |
+| `CHECK` entreprise renseignée si et seulement si salarié | APPRENANT | — |
+| `UNIQUE (libelle_categorie)` | CATEGORIE | — |
+| `CHECK (duree_formation > 0)` | FORMATION | — |
+| `CHECK (date_fin_session >= date_debut_session)` | SESSION | RG08 |
+| `CHECK (nb_places > 0)` | SESSION | RG05 |
+| `CHECK (statut_session IN (...))` | SESSION | — |
+| `UNIQUE (id_apprenant, id_session)` | INSCRIPTION | RG06 |
+| `CHECK (note IS NULL OR note BETWEEN 0 AND 20)` | INSCRIPTION | — |
+| Un utilisateur n'est pas à la fois formateur et apprenant (exclusion X) | code métier | — |
+| Places restantes > 0 avant l'inscription | code métier | RG05 |
+| Inscription seulement si la session est « ouverte » | code métier | RG07 |
+
+> Script SQL correspondant : [backend/database/schema.sql](../backend/database/schema.sql)
+> Données fictives de démonstration : [backend/database/seed.sql](../backend/database/seed.sql)
+
+---
+
+## 5. Règles de gestion liées au modèle
 
 | Code | Règle | Où elle est garantie |
 |---|---|---|
@@ -280,7 +338,7 @@ flowchart TB
 
 ---
 
-## 5. Remarques sur le modèle (points à savoir justifier)
+## 6. Remarques sur le modèle (points à savoir justifier)
 
 | Point | Constat | Justification / évolution |
 |---|---|---|
